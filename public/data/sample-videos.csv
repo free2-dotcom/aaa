@@ -1,0 +1,11 @@
+id,title,creator_id,creator_name,downloads,category,creation_date,thumbnail_url,keywords
+1,Learn JavaScript in 30 Minutes,1,Ahmed Hassan,15420,Education,2023-01-15,https://example.com/thumb1.jpg,javascript,programming,tutorial
+2,Cooking Traditional Arabic Food,2,Sara Ahmed,8920,Cooking,2023-01-16,https://example.com/thumb2.jpg,cooking,arabic,food
+3,Advanced React Patterns,1,Ahmed Hassan,23150,Technology,2023-01-17,https://example.com/thumb3.jpg,react,programming,advanced
+4,Home Gardening Tips,3,Mahmoud Ali,6750,Lifestyle,2023-01-18,https://example.com/thumb4.jpg,gardening,plants,home
+5,Financial Planning for Beginners,4,Fatima Omar,12800,Finance,2023-01-19,https://example.com/thumb5.jpg,finance,planning,money
+6,Machine Learning Basics,1,Ahmed Hassan,18750,Technology,2023-01-20,https://example.com/thumb6.jpg,machine learning,ai,programming
+7,Quick Healthy Breakfast Ideas,2,Sara Ahmed,9450,Cooking,2023-01-21,https://example.com/thumb7.jpg,healthy,breakfast,cooking
+8,Travel Guide to Morocco,5,Youssef Kamal,11200,Travel,2023-01-22,https://example.com/thumb8.jpg,travel,morocco,tourism
+9,Investment Strategies 2023,4,Fatima Omar,16500,Finance,2023-01-23,https://example.com/thumb9.jpg,investment,finance,strategies
+10,Modern Web Design Trends,1,Ahmed Hassan,20300,Technology,2023-01-24,https://example.com/thumb10.jpg,web design,css,frontend

@@ -1,49 +1,846 @@
+'use client';
+
+import { useState, useEffect } from 'react';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, LineChart, Line } from 'recharts';
+
+interface Video {
+  id: number;
+  title: string;
+  creator_id: number;
+  creator_name: string;
+  downloads: number;
+  category: string;
+  creation_date: string;
+  thumbnail_url?: string;
+  keywords?: string;
+  view_count?: number;
+  rating?: number;
+  duration?: string;
+  language?: string;
+}
+
+interface Stats {
+  totalVideos: number;
+  totalDownloads: number;
+  totalViews: number;
+  averageRating: number;
+  categoryStats: { category: string; count: number }[];
+  topCreators: { creator_name: string; video_count: number; total_downloads: number }[];
+  monthlyStats: { month: string; videos: number; downloads: number }[];
+  analysisDate: string;
+}
+
+interface SearchFilters {
+  searchTerm: string;
+  category: string;
+  creator: string;
+  minDownloads: string;
+  maxDownloads: string;
+}
+
+interface ApiError {
+  error: string;
+}
+
+interface KeywordAnalysis {
+  keyword: string;
+  count: number;
+}
+
+const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#8884D8', '#82CA9D', '#FFC658', '#FF7C7C'];
+
+// مكونات أيقونات بسيطة
+const IconPlay = ({ className = "h-8 w-8 text-blue-600 ml-2" }) => (
+  <svg className={className} fill="currentColor" viewBox="0 0 20 20">
+    <path d="M8 5v10l8-5-8-5z"/>
+  </svg>
+);
+
+const IconUpload = ({ className = "h-4 w-4 ml-2" }) => (
+  <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+  </svg>
+);
+
+const IconDatabase = ({ className = "h-8 w-8 text-blue-600" }) => (
+  <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4" />
+  </svg>
+);
+
+const IconBarChart3 = ({ className = "h-8 w-8 text-green-600" }) => (
+  <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+  </svg>
+);
+
+const IconLoader2 = ({ className = "h-4 w-4" }) => (
+  <svg className={`animate-spin ${className}`} fill="none" viewBox="0 0 24 24">
+    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+  </svg>
+);
+
+const IconCheckCircle = () => (
+  <svg className="h-5 w-5 text-green-400 ml-2" fill="currentColor" viewBox="0 0 20 20">
+    <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+  </svg>
+);
+
+const IconAlertCircle = () => (
+  <svg className="h-5 w-5 text-red-400 ml-2" fill="currentColor" viewBox="0 0 20 20">
+    <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clipRule="evenodd" />
+  </svg>
+);
+
+const IconSearch = ({ className = "h-4 w-4" }) => (
+  <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+  </svg>
+);
+
 export default function Home() {
+  const [videos, setVideos] = useState<Video[]>([]);
+  const [stats, setStats] = useState<Stats | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [uploadLoading, setUploadLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [showStats, setShowStats] = useState(false);
+  const [showAdvancedSearch, setShowAdvancedSearch] = useState(false);
+  const [categories, setCategories] = useState<{ category: string; count: number }[]>([]);
+  const [creators, setCreators] = useState<{ creator_name: string; video_count: number; total_downloads: number }[]>([]);
+  const [keywords, setKeywords] = useState<KeywordAnalysis[]>([]);
+  
+  // Advanced search filters
+  const [filters, setFilters] = useState<SearchFilters>({
+    searchTerm: '',
+    category: '',
+    creator: '',
+    minDownloads: '',
+    maxDownloads: ''
+  });
+
+  const loadVideos = async (page: number = 1) => {
+    try {
+      setLoading(true);
+      const searchParams = new URLSearchParams({
+        page: page.toString(),
+        limit: '10'
+      });
+      
+      const response = await fetch(`/api/videos?${searchParams}`);
+      const data = await response.json();
+      
+      if (response.ok) {
+        setVideos(data.videos);
+        setTotalPages(data.pagination.totalPages);
+        setCurrentPage(data.pagination.currentPage);
+        setError(null);
+      } else {
+        setError(data.error || 'خطأ في جلب البيانات');
+      }
+    } catch {
+      setError('خطأ في الاتصال بالخادم');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const loadAdvancedSearch = async (page: number = 1) => {
+    try {
+      setLoading(true);
+      const searchParams = new URLSearchParams({
+        page: page.toString(),
+        limit: '10'
+      });
+      
+      // Add filters to search params
+      if (filters.searchTerm) searchParams.append('search', filters.searchTerm);
+      if (filters.category) searchParams.append('category', filters.category);
+      if (filters.creator) searchParams.append('creator', filters.creator);
+      if (filters.minDownloads) searchParams.append('minDownloads', filters.minDownloads);
+      if (filters.maxDownloads) searchParams.append('maxDownloads', filters.maxDownloads);
+      
+      const response = await fetch(`/api/search?${searchParams}`);
+      const data = await response.json();
+      
+      if (response.ok) {
+        setVideos(data.videos);
+        setTotalPages(data.pagination.totalPages);
+        setCurrentPage(data.pagination.currentPage);
+        setError(null);
+      } else {
+        setError((data as ApiError).error || 'خطأ في البحث');
+      }
+    } catch {
+      setError('خطأ في الاتصال بالخادم');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const loadStats = async () => {
+    try {
+      const response = await fetch('/api/stats');
+      const data = await response.json();
+      
+      if (response.ok) {
+        setStats(data);
+        setError(null);
+      } else {
+        setError(data.error || 'خطأ في جلب الإحصائيات');
+      }
+    } catch {
+      setError('خطأ في جلب الإحصائيات');
+    }
+  };
+
+  const loadCategories = async () => {
+    try {
+      const response = await fetch('/api/categories');
+      const data = await response.json();
+      
+      if (response.ok) {
+        setCategories(data.data);
+      }
+    } catch (err) {
+      console.error('خطأ في جلب الفئات:', err);
+    }
+  };
+
+  const loadCreators = async () => {
+    try {
+      const response = await fetch('/api/creators');
+      const data = await response.json();
+      
+      if (response.ok) {
+        setCreators(data.data);
+      }
+    } catch (err) {
+      console.error('خطأ في جلب المبدعين:', err);
+    }
+  };
+
+  const loadKeywords = async () => {
+    try {
+      const response = await fetch('/api/keywords');
+      const data = await response.json();
+      
+      if (response.ok) {
+        setKeywords(data.data);
+      }
+    } catch (err) {
+      console.error('خطأ في جلب الكلمات المفتاحية:', err);
+    }
+  };
+
+  const uploadCSV = async (filename: string = 'sample-videos.csv') => {
+    try {
+      setUploadLoading(true);
+      setError(null);
+      setSuccess(null);
+
+      const response = await fetch('/api/upload-csv', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ filename }),
+      });
+
+      const data = await response.json();
+
+      if (response.ok) {
+        setSuccess(`تم رفع ${data.insertedCount} فيديو بنجاح`);
+        await loadVideos();
+        await loadStats();
+        await loadCategories();
+        await loadCreators();
+        await loadKeywords();
+      } else {
+        setError(data.error || 'خطأ في رفع الملف');
+      }
+    } catch {
+      setError('خطأ في رفع الملف');
+    } finally {
+      setUploadLoading(false);
+    }
+  };
+
+  const handleSearch = () => {
+    setCurrentPage(1);
+    loadAdvancedSearch(1);
+  };
+
+  const clearFilters = () => {
+    setFilters({
+      searchTerm: '',
+      category: '',
+      creator: '',
+      minDownloads: '',
+      maxDownloads: ''
+    });
+    setCurrentPage(1);
+    loadVideos(1);
+  };
+
+  useEffect(() => {
+    loadVideos();
+    loadStats();
+    loadCategories();
+    loadCreators();
+    loadKeywords();
+  }, []);
+
+  const formatDate = (dateString: string) => {
+    return new Date(dateString).toLocaleDateString('ar-SA');
+  };
+
+  const formatNumber = (num: number) => {
+    return num.toLocaleString('ar-SA');
+  };
+
+  const formatRating = (rating: number) => {
+    return rating.toFixed(1);
+  };
+
+  const pieData = stats?.categoryStats.map((stat, index) => ({
+    name: stat.category,
+    value: stat.count,
+    color: COLORS[index % COLORS.length]
+  })) || [];
+
+  const monthlyData = stats?.monthlyStats
+    .slice(0, 6)
+    .reverse()
+    .map(stat => ({
+      month: stat.month,
+      videos: stat.videos,
+      downloads: stat.downloads
+    })) || [];
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-center gap-8 py-32 px-16 bg-white dark:bg-black">
-        <svg
-          viewBox="0 0 69 26"
-          fill="none"
-          xmlns="http://www.w3.org/2000/svg"
-          className="fill-black dark:fill-white"
-        >
-          <path d="M13.7917 24.3604C12.4622 25.3549 10.7895 25.8884 8.82032 25.8884C6.66971 25.8884 4.87412 25.3543 3.47587 24.3604H13.7917Z"></path>
-          <path d="M27.8204 24.3604C26.802 25.2894 25.534 25.8884 24.1756 25.8884C22.4188 25.8884 21.02 25.339 20.108 24.3604H27.8204Z"></path>
-          <path d="M44.5726 24.3604C43.0194 25.3511 41.0762 25.8884 38.8367 25.8884C36.5972 25.8884 34.6541 25.3511 33.1008 24.3604H44.5726Z"></path>
-          <path d="M6.10452 21.7838C6.64469 22.5408 7.32257 23.0964 8.12748 23.4234H2.40008C1.94592 22.9414 1.55318 22.3936 1.22435 21.7838H6.10452Z"></path>
-          <path d="M15.9753 21.7838C15.6457 22.3936 15.2602 22.9415 14.8213 23.4234H11.8608C12.7015 23.0973 13.4264 22.543 14.0227 21.7838H15.9753Z"></path>
-          <path d="M23.2016 21.7838C23.3205 22.5267 23.6272 23.0906 24.0875 23.4234H19.4507C19.2008 22.9377 19.0348 22.3887 18.9611 21.7838H23.2016Z"></path>
-          <path d="M29.6415 21.7838C29.3929 22.3649 29.0672 22.9198 28.6798 23.4234H26.2913C26.809 23.0921 27.2884 22.5303 27.6965 21.7838H29.6415Z"></path>
-          <path d="M34.7756 21.7838C35.1876 22.498 35.7076 23.0447 36.3327 23.4234H31.8901C31.3725 22.9406 30.9182 22.3925 30.5327 21.7838H34.7756Z"></path>
-          <path d="M47.1403 21.7838C46.7548 22.3925 46.3005 22.9406 45.7829 23.4234H41.3477C41.9765 23.0447 42.5011 22.4979 42.9178 21.7838H47.1403Z"></path>
-          <path d="M4.97293 19.2072C5.1237 19.8073 5.31836 20.3552 5.55486 20.8468H0.788749C0.585257 20.3346 0.420002 19.7875 0.293988 19.2072H4.97293Z"></path>
-          <path d="M16.9458 19.2072C16.8042 19.7876 16.6278 20.3347 16.4179 20.8468H14.6376C14.9063 20.3562 15.1356 19.8083 15.3244 19.2072H16.9458Z"></path>
-          <path d="M23.146 20.8468H18.9172V19.2072H23.146V20.8468Z"></path>
-          <path d="M33.879 19.2072C33.9937 19.8097 34.1454 20.3562 34.3337 20.8468H30.0171C30.0067 20.8251 29.9961 20.8035 29.9859 20.7817C29.9802 20.8034 29.9741 20.8251 29.9682 20.8468H28.1326C28.3289 20.3505 28.4984 19.8012 28.6354 19.2072H33.879Z"></path>
-          <path d="M48.2582 19.2072C48.1017 19.7867 47.8998 20.3339 47.6561 20.8468H43.3651C43.5558 20.3562 43.71 19.8097 43.8264 19.2072H48.2582Z"></path>
-          <path d="M4.61127 16.6306C4.63883 17.207 4.69545 17.7543 4.78 18.2703H0.128844C0.056725 17.7466 0.0134713 17.1997 0 16.6306H4.61127Z"></path>
-          <path d="M17.2781 17.2464C17.2423 17.5969 17.1958 17.9383 17.1392 18.2703H15.5758C15.6704 17.8506 15.7479 17.4096 15.8073 16.9484L17.2781 17.2464Z"></path>
-          <path d="M23.146 18.2703H18.9172V16.6306H23.146V18.2703Z"></path>
-          <path d="M33.6225 16.6306C33.6374 17.2111 33.6755 17.7576 33.7361 18.2703H28.8183C28.902 17.7493 28.9618 17.2012 28.9946 16.6306H33.6225Z"></path>
-          <path d="M48.643 16.6306C48.6191 17.199 48.5595 17.7459 48.4664 18.2703H43.9719C44.0335 17.7576 44.072 17.211 44.0873 16.6306H48.643Z"></path>
-          <path d="M23.146 6.89115H28.9193V8.56739H23.146V15.6937H18.9172V8.56739H15.8592L16.4324 14.49L14.9983 14.6762C14.0055 9.75933 13.1963 8.00865 9.8132 7.85966C6.45181 7.85968 4.61542 10.5441 4.592 15.6937H0.00268892C0.175472 9.48821 3.32011 6.14613 8.93079 6.14613C9.77653 6.14614 10.7326 6.25781 11.8725 6.51853C13.152 6.78855 14.2702 6.89115 15.697 6.89115C19.7286 6.89112 21.3074 4.20914 22.0796 0H23.146V6.89115Z"></path>
-          <path d="M38.8367 6.14613C44.6383 6.14616 48.4971 9.86614 48.6497 15.6937H44.092C44.0101 10.6034 42.1785 7.97132 38.8367 7.97128C35.5308 7.97128 33.6998 10.6034 33.618 15.6937H29.0235C29.1761 9.86611 33.0351 6.14613 38.8367 6.14613Z"></path>
-          <path
-            fillRule="evenodd"
-            clipRule="evenodd"
-            d="M58.5142 19.14C59.5559 19.14 60.9024 19.5091 60.9532 22.5701H58.3236C57.7138 22.5701 57.3201 22.734 57.3709 23.3763C57.5233 25.2074 57.9934 25.385 58.6413 25.385C59.3145 25.385 59.937 25.18 60.2545 23.9229C60.28 23.8546 60.4706 23.8545 60.5468 23.8545C60.6103 23.8545 60.8389 23.8546 60.8135 23.9229C60.4197 25.6993 59.6702 26 58.6413 26C57.5996 26 55.9862 25.631 55.9862 22.5701C55.9862 19.4954 57.536 19.14 58.5142 19.14ZM58.5142 19.5773C57.9044 19.5773 57.4217 19.9736 57.3455 22.0917H59.5813C59.5051 19.9737 59.1367 19.5773 58.5142 19.5773Z"
-          ></path>
-          <path d="M63.258 19.2631C63.3215 19.2631 63.3342 19.4543 63.3342 19.509C63.3342 19.55 63.3216 19.7276 63.258 19.7276C62.6737 19.7276 62.7118 20.083 62.8262 20.5066C62.9913 21.1899 63.5121 22.9663 63.6137 23.4309C63.6391 23.5676 63.7662 23.5539 63.817 23.4309L65.0238 20.1786C65.0365 20.124 65.1763 20.124 65.2525 20.124C65.3287 20.124 65.4685 20.124 65.4939 20.1786L66.6625 23.4309C66.7006 23.5539 66.8404 23.5539 66.8658 23.4309L67.6661 20.5203C67.7931 20.083 67.8186 19.7276 67.2342 19.7276C67.1834 19.7276 67.1707 19.5773 67.1707 19.509C67.1707 19.427 67.1834 19.2631 67.2342 19.2631H68.9238C68.9746 19.2631 69 19.427 69 19.509C69 19.5773 68.9746 19.7276 68.9238 19.7276C68.3903 19.7276 68.2378 20.1239 68.1235 20.5339C67.9965 20.9438 66.5613 25.8484 66.5482 25.9043C66.5228 25.959 66.4339 25.959 66.3704 25.959C66.3069 25.959 66.2179 25.9317 66.2052 25.9043C66.1036 25.426 65.0619 22.6247 64.9222 22.1054C64.9095 21.9824 64.7443 21.9824 64.7062 22.1191C64.6554 22.2286 63.3347 25.8485 63.3216 25.9043C63.3089 25.959 63.2326 25.959 63.1564 25.959C63.0802 25.959 63.004 25.959 62.9786 25.9043L61.4033 20.5339C61.2763 20.0693 61.1111 19.7276 60.5649 19.7276C60.5268 19.7276 60.5014 19.591 60.5014 19.509C60.5014 19.4133 60.5268 19.2631 60.5649 19.2631H63.258Z"></path>
-          <path d="M53.2441 19.1264C54.0064 19.1264 55.2766 19.3724 55.2766 21.2718V24.5105C55.2766 24.9204 55.3275 25.3167 55.8991 25.3167C55.9499 25.3167 55.9627 25.4807 55.9627 25.549C55.9627 25.631 55.9499 25.795 55.8991 25.795H53.2823C53.2441 25.795 53.2187 25.6584 53.2187 25.5627C53.2187 25.4671 53.2314 25.3167 53.2823 25.3167C53.8666 25.3167 53.892 24.9204 53.892 24.5105V21.5178C53.892 19.9053 53.4347 19.8507 53.0536 19.8507C52.4184 19.8507 52.2024 20.3699 52.0119 20.7525V24.5105C52.0119 24.9341 52.0627 25.3167 52.6598 25.3167C52.7106 25.3167 52.7233 25.508 52.7233 25.549C52.7233 25.6037 52.6979 25.795 52.6598 25.795H49.8777C49.8269 25.795 49.8015 25.6583 49.8015 25.549C49.8015 25.4671 49.8269 25.3168 49.8777 25.3167C50.6526 25.3167 50.7034 24.9068 50.7034 24.5105V20.5476C50.7034 20.0693 50.5764 19.7413 49.8777 19.7413C49.8269 19.7413 49.8015 19.6047 49.8015 19.4954C49.8015 19.3861 49.8269 19.2631 49.8777 19.2631H51.6308C51.8213 19.2631 51.9611 19.3314 51.9992 19.673C52.0119 19.7687 52.0754 19.796 52.1389 19.7276C52.3422 19.4817 52.6598 19.1264 53.2441 19.1264Z"></path>
-          <path d="M48.0394 25.9621H46.8V24.629H48.0394V25.9621Z"></path>
-        </svg>
-        <div className="flex flex-col items-center text-center">
-          <h1 className="max-w-xs text-2xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            Ready for your first task
-          </h1>
+    <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
+      {/* Header */}
+      <div className="bg-white dark:bg-gray-800 shadow-sm border-b border-gray-200 dark:border-gray-700">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex justify-between items-center py-6">
+            <div className="flex items-center">
+              <IconPlay />
+              <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
+                نظام تحليل بيانات الفيديوهات المتقدم
+              </h1>
+            </div>
+            <div className="flex space-x-4">
+              <button
+                onClick={() => setShowStats(!showStats)}
+                className="inline-flex items-center px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm text-sm font-medium text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600"
+              >
+                <IconBarChart3 className="h-4 w-4 ml-2" />
+                {showStats ? 'إخفاء الإحصائيات' : 'عرض الإحصائيات'}
+              </button>
+              <button
+                onClick={() => uploadCSV()}
+                disabled={uploadLoading}
+                className="inline-flex items-center px-4 py-2 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {uploadLoading ? (
+                  <IconLoader2 className="h-4 w-4 ml-2" />
+                ) : (
+                  <IconUpload />
+                )}
+                {uploadLoading ? 'جاري الرفع...' : 'رفع CSV'}
+              </button>
+            </div>
+          </div>
         </div>
-      </main>
+      </div>
+
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        {/* Messages */}
+        {error && (
+          <div className="mb-6 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-md p-4">
+            <div className="flex">
+              <IconAlertCircle />
+              <p className="text-red-800 dark:text-red-200">{error}</p>
+            </div>
+          </div>
+        )}
+
+        {success && (
+          <div className="mb-6 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-md p-4">
+            <div className="flex">
+              <IconCheckCircle />
+              <p className="text-green-800 dark:text-green-200">{success}</p>
+            </div>
+          </div>
+        )}
+
+        {/* Advanced Search Section */}
+        <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-6 mb-8">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-lg font-semibold text-gray-900 dark:text-white flex items-center">
+              <IconSearch className="h-5 w-5 ml-2" />
+              البحث المتقدم
+            </h2>
+            <button
+              onClick={() => setShowAdvancedSearch(!showAdvancedSearch)}
+              className="text-blue-600 hover:text-blue-800 text-sm font-medium"
+            >
+              {showAdvancedSearch ? 'إخفاء' : 'عرض'} خيارات البحث
+            </button>
+          </div>
+
+          {/* Basic Search */}
+          <div className="flex space-x-4 mb-4">
+            <div className="flex-1">
+              <input
+                type="text"
+                placeholder="ابحث في العناوين، المبدعين، أو الكلمات المفتاحية..."
+                value={filters.searchTerm}
+                onChange={(e) => setFilters({...filters, searchTerm: e.target.value})}
+                onKeyPress={(e) => e.key === 'Enter' && handleSearch()}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-white"
+              />
+            </div>
+            <button
+              onClick={handleSearch}
+              className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700"
+            >
+              <IconSearch className="h-4 w-4 ml-2" />
+              بحث
+            </button>
+            <button
+              onClick={clearFilters}
+              className="inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 dark:bg-gray-700 dark:text-gray-300 dark:hover:bg-gray-600"
+            >
+              مسح
+            </button>
+          </div>
+
+          {/* Advanced Filters */}
+          {showAdvancedSearch && (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 pt-4 border-t border-gray-200 dark:border-gray-600">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                  الفئة
+                </label>
+                <select
+                  value={filters.category}
+                  onChange={(e) => setFilters({...filters, category: e.target.value})}
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-white"
+                >
+                  <option value="">جميع الفئات</option>
+                  {categories.map(cat => (
+                    <option key={cat.category} value={cat.category}>
+                      {cat.category} ({cat.count})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                  المبدع
+                </label>
+                <select
+                  value={filters.creator}
+                  onChange={(e) => setFilters({...filters, creator: e.target.value})}
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-white"
+                >
+                  <option value="">جميع المبدعين</option>
+                  {creators.map(creator => (
+                    <option key={creator.creator_name} value={creator.creator_name}>
+                      {creator.creator_name} ({creator.video_count} فيديو)
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                  الحد الأدنى للتحميلات
+                </label>
+                <input
+                  type="number"
+                  placeholder="0"
+                  value={filters.minDownloads}
+                  onChange={(e) => setFilters({...filters, minDownloads: e.target.value})}
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-white"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+                  الحد الأقصى للتحميلات
+                </label>
+                <input
+                  type="number"
+                  placeholder="100000"
+                  value={filters.maxDownloads}
+                  onChange={(e) => setFilters({...filters, maxDownloads: e.target.value})}
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:text-white"
+                />
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Stats Overview */}
+        {stats && (
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+            <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-6">
+              <div className="flex items-center">
+                <IconDatabase />
+                <div className="mr-4">
+                  <p className="text-sm font-medium text-gray-600 dark:text-gray-400">إجمالي الفيديوهات</p>
+                  <p className="text-2xl font-semibold text-gray-900 dark:text-white">
+                    {formatNumber(stats.totalVideos)}
+                  </p>
+                </div>
+              </div>
+            </div>
+            <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-6">
+              <div className="flex items-center">
+                <IconBarChart3 />
+                <div className="mr-4">
+                  <p className="text-sm font-medium text-gray-600 dark:text-gray-400">إجمالي التحميلات</p>
+                  <p className="text-2xl font-semibold text-gray-900 dark:text-white">
+                    {formatNumber(stats.totalDownloads)}
+                  </p>
+                </div>
+              </div>
+            </div>
+            <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-6">
+              <div className="flex items-center">
+                <IconPlay />
+                <div className="mr-4">
+                  <p className="text-sm font-medium text-gray-600 dark:text-gray-400">إجمالي المشاهدات</p>
+                  <p className="text-2xl font-semibold text-gray-900 dark:text-white">
+                    {formatNumber(stats.totalViews)}
+                  </p>
+                </div>
+              </div>
+            </div>
+            <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-6">
+              <div className="flex items-center">
+                <IconPlay />
+                <div className="mr-4">
+                  <p className="text-sm font-medium text-gray-600 dark:text-gray-400">متوسط التقييم</p>
+                  <p className="text-2xl font-semibold text-gray-900 dark:text-white">
+                    {formatRating(stats.averageRating)}
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Charts */}
+        {showStats && stats && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 mb-8">
+            <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-6">
+              <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
+                توزيع الفيديوهات حسب الفئة
+              </h3>
+              <ResponsiveContainer width="100%" height={300}>
+                <PieChart>
+                  <Pie
+                    data={pieData}
+                    cx="50%"
+                    cy="50%"
+                    labelLine={false}
+                    label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
+                    outerRadius={80}
+                    fill="#8884d8"
+                    dataKey="value"
+                  >
+                    {pieData.map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={entry.color} />
+                    ))}
+                  </Pie>
+                  <Tooltip />
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
+            
+            <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-6">
+              <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
+                أفضل المبدعين
+              </h3>
+              <ResponsiveContainer width="100%" height={300}>
+                <BarChart data={stats.topCreators}>
+                  <CartesianGrid strokeDasharray="3 3" />
+                  <XAxis 
+                    dataKey="creator_name" 
+                    tick={{ fontSize: 12 }}
+                    interval={0}
+                    angle={-45}
+                    textAnchor="end"
+                    height={80}
+                  />
+                  <YAxis />
+                  <Tooltip />
+                  <Bar dataKey="total_downloads" fill="#3B82F6" />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+
+            {monthlyData.length > 0 && (
+              <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-6">
+                <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
+                  الإحصائيات الشهرية
+                </h3>
+                <ResponsiveContainer width="100%" height={300}>
+                  <LineChart data={monthlyData}>
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis dataKey="month" />
+                    <YAxis yAxisId="left" />
+                    <YAxis yAxisId="right" orientation="right" />
+                    <Tooltip />
+                    <Bar yAxisId="left" dataKey="videos" fill="#8884d8" name="الفيديوهات" />
+                    <Line yAxisId="right" type="monotone" dataKey="downloads" stroke="#82ca9d" strokeWidth={2} name="التحميلات" />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+            )}
+
+            {/* Keywords Analysis */}
+            {keywords.length > 0 && (
+              <div className="bg-white dark:bg-gray-800 rounded-lg shadow p-6">
+                <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
+                  تحليل الكلمات المفتاحية
+                </h3>
+                <div className="space-y-2 max-h-80 overflow-y-auto">
+                  {keywords.slice(0, 15).map((keyword) => (
+                    <div key={keyword.keyword} className="flex justify-between items-center">
+                      <span className="text-sm text-gray-700 dark:text-gray-300">{keyword.keyword}</span>
+                      <div className="flex items-center">
+                        <div className="w-20 bg-gray-200 rounded-full h-2 ml-2">
+                          <div 
+                            className="bg-blue-600 h-2 rounded-full" 
+                            style={{ width: `${(keyword.count / Math.max(...keywords.map(k => k.count))) * 100}%` }}
+                          ></div>
+                        </div>
+                        <span className="text-xs text-gray-500 w-8">{keyword.count}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Videos Table */}
+        <div className="bg-white dark:bg-gray-800 shadow rounded-lg">
+          <div className="px-6 py-4 border-b border-gray-200 dark:border-gray-700">
+            <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+              قائمة الفيديوهات ({stats?.totalVideos || 0} فيديو)
+            </h2>
+          </div>
+          
+          {loading ? (
+            <div className="flex justify-center items-center py-12">
+              <IconLoader2 className="h-8 w-8 text-blue-600" />
+              <span className="ml-2 text-gray-600 dark:text-gray-400">جاري التحميل...</span>
+            </div>
+          ) : videos.length === 0 ? (
+            <div className="text-center py-12">
+              <IconDatabase className="h-12 w-12 text-gray-400 mx-auto mb-4" />
+              <p className="text-gray-600 dark:text-gray-400">
+                لا توجد فيديوهات. قم برفع ملف CSV للبدء.
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="overflow-x-auto">
+                <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+                  <thead className="bg-gray-50 dark:bg-gray-700">
+                    <tr>
+                      <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
+                        ID
+                      </th>
+                      <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
+                        العنوان
+                      </th>
+                      <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
+                        المبدع
+                      </th>
+                      <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
+                        التحميلات
+                      </th>
+                      <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
+                        المشاهدات
+                      </th>
+                      <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
+                        التقييم
+                      </th>
+                      <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
+                        الفئة
+                      </th>
+                      <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 dark:text-gray-300 uppercase tracking-wider">
+                        التاريخ
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
+                    {videos.map((video) => (
+                      <tr key={video.id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
+                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
+                          {video.id}
+                        </td>
+                        <td className="px-6 py-4 text-sm text-gray-900 dark:text-white max-w-xs">
+                          <div className="truncate" title={video.title}>
+                            {video.title}
+                          </div>
+                          {video.keywords && (
+                            <div className="text-xs text-gray-500 mt-1">
+                              <div className="flex flex-wrap gap-1">
+                                {video.keywords.split(',').slice(0, 3).map((keyword) => (
+                                  <span key={keyword} className="px-1 py-0.5 bg-blue-100 text-blue-800 rounded text-xs">
+                                    {keyword.trim()}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
+                          {video.creator_name}
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
+                          {formatNumber(video.downloads)}
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
+                          {formatNumber(video.view_count || 0)}
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
+                          <div className="flex items-center">
+                            <span className="mr-1">{formatRating(video.rating || 0)}</span>
+                            <div className="flex">
+                              {[...Array(5)].map((_, i) => (
+                                <svg
+                                  key={i}
+                                  className={`h-3 w-3 ${
+                                    i < Math.floor(video.rating || 0) ? 'text-yellow-400' : 'text-gray-300'
+                                  }`}
+                                  fill="currentColor"
+                                  viewBox="0 0 20 20"
+                                >
+                                  <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
+                                </svg>
+                              ))}
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap">
+                          <span className="inline-flex px-2 py-1 text-xs font-semibold rounded-full bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200">
+                            {video.category}
+                          </span>
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 dark:text-white">
+                          {formatDate(video.creation_date)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Pagination */}
+              {totalPages > 1 && (
+                <div className="px-6 py-4 border-t border-gray-200 dark:border-gray-700 flex items-center justify-between">
+                  <div className="flex-1 flex justify-between sm:hidden">
+                    <button
+                      onClick={() => {
+                        if (currentPage > 1) {
+                          const newPage = currentPage - 1;
+                          setCurrentPage(newPage);
+                          if (filters.searchTerm || filters.category || filters.creator) {
+                            loadAdvancedSearch(newPage);
+                          } else {
+                            loadVideos(newPage);
+                          }
+                        }
+                      }}
+                      disabled={currentPage === 1}
+                      className="relative inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-50"
+                    >
+                      السابق
+                    </button>
+                    <button
+                      onClick={() => {
+                        if (currentPage < totalPages) {
+                          const newPage = currentPage + 1;
+                          setCurrentPage(newPage);
+                          if (filters.searchTerm || filters.category || filters.creator) {
+                            loadAdvancedSearch(newPage);
+                          } else {
+                            loadVideos(newPage);
+                          }
+                        }
+                      }}
+                      disabled={currentPage === totalPages}
+                      className="ml-3 relative inline-flex items-center px-4 py-2 border border-gray-300 text-sm font-medium rounded-md text-gray-700 bg-white hover:bg-gray-50 disabled:opacity-50"
+                    >
+                      التالي
+                    </button>
+                  </div>
+                  <div className="hidden sm:flex-1 sm:flex sm:items-center sm:justify-between">
+                    <div>
+                      <p className="text-sm text-gray-700 dark:text-gray-300">
+                        الصفحة <span className="font-medium">{currentPage}</span> من <span className="font-medium">{totalPages}</span>
+                      </p>
+                    </div>
+                    <div>
+                      <nav className="relative z-0 inline-flex rounded-md shadow-sm -space-x-px" aria-label="Pagination">
+                        <button
+                          onClick={() => {
+                            if (currentPage > 1) {
+                              const newPage = currentPage - 1;
+                              setCurrentPage(newPage);
+                              if (filters.searchTerm || filters.category || filters.creator) {
+                                loadAdvancedSearch(newPage);
+                              } else {
+                                loadVideos(newPage);
+                              }
+                            }
+                          }}
+                          disabled={currentPage === 1}
+                          className="relative inline-flex items-center px-2 py-2 rounded-r-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-sm font-medium text-gray-500 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-600 disabled:opacity-50"
+                        >
+                          السابق
+                        </button>
+                        <button
+                          onClick={() => {
+                            if (currentPage < totalPages) {
+                              const newPage = currentPage + 1;
+                              setCurrentPage(newPage);
+                              if (filters.searchTerm || filters.category || filters.creator) {
+                                loadAdvancedSearch(newPage);
+                              } else {
+                                loadVideos(newPage);
+                              }
+                            }
+                          }}
+                          disabled={currentPage === totalPages}
+                          className="relative inline-flex items-center px-2 py-2 rounded-l-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-sm font-medium text-gray-500 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-600 disabled:opacity-50"
+                        >
+                          التالي
+                        </button>
+                      </nav>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
